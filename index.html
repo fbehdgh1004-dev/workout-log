@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="운동 기록">
-<meta name="app-version" content="5">
+<meta name="app-version" content="6">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -85,6 +85,41 @@ header.pin{position:sticky;top:0;box-shadow:0 1px 0 var(--line)}
 .line input::placeholder{color:var(--muted);font-weight:500}
 .line input:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-2px;background:var(--card)}
 .u{font-size:13px;color:var(--muted)}
+.line{align-items:flex-start}
+.line .lab,.line .u{height:48px;display:flex;align-items:center}
+.setcol{display:flex;flex-direction:column;gap:5px;align-items:stretch}
+.tbtn{height:30px;border-radius:9px;border:1px solid #444;color:var(--sub);font-size:12px;font-weight:600;
+  font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:center;gap:2px}
+.tbtn::before{content:"";width:0;height:0;border-left:7px solid currentColor;border-top:4.5px solid transparent;border-bottom:4.5px solid transparent;margin-right:3px}
+.tbtn:active{background:var(--soft)}
+.tbtn.used{border-color:var(--acc);color:var(--acc)}
+.tbtn.run{background:var(--acc);border-color:var(--acc);color:#fff}
+.card.flash{outline:3px solid var(--ok);outline-offset:-1px}
+.line input.flash{outline:3px solid var(--ok);outline-offset:-2px}
+
+/* 휴식 타이머 (화면 아래 고정) */
+body.timing .wrap{padding-bottom:200px}
+body.timing .toast{bottom:calc(190px + env(safe-area-inset-bottom))}
+.timer{position:fixed;left:0;right:0;bottom:0;z-index:15;background:#0b1d3a;border-top:2px solid var(--acc);
+  padding:12px 16px calc(14px + env(safe-area-inset-bottom))}
+.timer[hidden]{display:none}
+.timer .in{max-width:520px;margin:0 auto}
+.t-top{display:flex;align-items:center;gap:8px;font-size:14px;color:#cfe0ff}
+.t-top span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t-x{width:36px;height:36px;border-radius:50%;font-size:18px;color:#cfe0ff}
+.t-main{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 0 6px}
+.t-adj{width:64px;height:48px;border-radius:14px;background:rgba(255,255,255,.12);color:#fff;font-size:16px;font-weight:700}
+.t-time{font-size:52px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:-1px;line-height:1.1}
+.t-track{height:6px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}
+.t-fill{height:100%;background:var(--acc);width:100%}
+.t-next{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:#fff}
+.t-next span{flex:1;min-width:0}
+.t-go{display:none;height:44px;padding:0 18px;border-radius:12px;background:#000;color:#fff;font-weight:700;font-size:15px;white-space:nowrap}
+.timer.done{background:var(--ok);border-top-color:var(--ok)}
+.timer.done .t-top,.timer.done .t-x,.timer.done .t-next,.timer.done .t-time{color:#000}
+.timer.done .t-adj,.timer.done .t-track{display:none}
+.timer.done .t-main{justify-content:center}
+.timer.done .t-go{display:block}
 .calc{margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
 .calc:empty{display:none}
 .badge{display:inline-flex;align-items:center;gap:6px;background:var(--acc-soft);color:var(--acc);border-radius:10px;padding:7px 10px;font-weight:600}
@@ -140,6 +175,18 @@ textarea{display:block;width:100%;margin-top:10px;border:0;background:var(--soft
     </div>
   </section>
 </div>
+<div class="timer" id="timer" hidden role="timer" aria-live="polite">
+  <div class="in">
+    <div class="t-top"><span id="tLabel"></span><button class="t-x" id="tClose" aria-label="타이머 닫기">✕</button></div>
+    <div class="t-main">
+      <button class="t-adj" id="tMinus" aria-label="15초 줄이기">−15</button>
+      <div class="t-time" id="tTime">0:00</div>
+      <button class="t-adj" id="tPlus" aria-label="15초 늘리기">+15</button>
+    </div>
+    <div class="t-track"><div class="t-fill" id="tFill"></div></div>
+    <div class="t-next"><span id="tNext"></span><button class="t-go" id="tGo">다음으로</button></div>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -176,6 +223,17 @@ const PROGRAM = {
 /* 5kg씩 올리는 운동 (나머지는 2.5kg) */
 const BIG_STEP = ['squat', 'msquat', 'deadlift', 'legpress'];
 const BACKOFF_RATIO = 0.88;
+
+/* 세트 사이 휴식 시간(초) — 숫자만 바꾸면 돼요.
+   큰 운동 = 여러 관절을 쓰는 무거운 운동, 작은 운동 = 컬·레이즈 같은 한 부위 운동 */
+const REST = {
+  topBig: 180,    // 탑셋 후, 큰 운동 (3분)
+  topSmall: 120,  // 탑셋 후, 작은 운동 (2분)
+  backBig: 120,   // 백오프 세트 후, 큰 운동 (2분)
+  backSmall: 90,  // 백오프 세트 후, 작은 운동 (1분 30초)
+  bodyweight: 60, // 맨몸 운동 세트 후 (1분)
+};
+const BIG_LIFTS = ['squat', 'msquat', 'deadlift', 'legpress', 'bench', 'incline', 'ohp', 'dbpress', 'latpull', 'cablerow'];
 const TYPE_LABEL = { TB: '탑셋', BO: '백오프', BW: '맨몸', CD: '유산소' };
 
 /* 운동 그림 (막대 인형) — 관절 좌표: h머리 n목 p골반 e팔꿈치 w손 k무릎 f발, 2가 붙으면 반대쪽 팔다리 */
@@ -370,15 +428,30 @@ function renderCal() {
 
 /* ---------- 운동 카드 ---------- */
 const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+/* 세트 순서와 이름 (타이머가 '다음 세트'를 찾을 때 씀) */
+const SETS = { TB: ['treps', 'b1', 'b2'], BO: ['r1', 'r2', 'r3'], BW: ['r1', 'r2', 'r3'], CD: [] };
+const SET_NAME = { treps: '탑셋', b1: '백오프 1세트', b2: '백오프 2세트', r1: '1세트', r2: '2세트', r3: '3세트' };
+function restFor(id, t, f) {
+  if (t === 'BW') return REST.bodyweight;
+  const big = BIG_LIFTS.includes(id);
+  if (f === 'treps') return big ? REST.topBig : REST.topSmall;
+  return big ? REST.backBig : REST.backSmall;
+}
+const mmss = s => `${Math.floor(s / 60)}:${pad(Math.max(0, s) % 60)}`;
 function inp(f, e, kg) {
   return `<input class="${kg ? 'kg' : ''}" data-f="${f}" inputmode="${kg ? 'decimal' : 'numeric'}" ${kg ? '' : 'pattern="[0-9]*"'} autocomplete="off" value="${esc(e[f] ?? '')}" placeholder="${kg ? 'kg' : '회'}">`;
 }
-function fieldsHTML(t, e) {
+/* 횟수 칸 + 그 아래 휴식 타이머 버튼 */
+function rep(f, e, id, t) {
+  const s = restFor(id, t, f);
+  return `<div class="setcol">${inp(f, e)}<button class="tbtn" data-rest="${f}" aria-label="${SET_NAME[f]} 후 ${mmss(s)} 휴식 시작">${mmss(s)}</button></div>`;
+}
+function fieldsHTML(t, e, id) {
   if (t === 'TB') return `
-    <div class="line"><span class="lab">탑셋</span>${inp('tkg', e, 1)}<span class="u">×</span>${inp('treps', e)}<span class="u">6~8회</span></div>
-    <div class="line"><span class="lab">백오프</span>${inp('bkg', e, 1)}<span class="u">×</span>${inp('b1', e)}${inp('b2', e)}</div>`;
-  if (t === 'BO') return `<div class="line"><span class="lab">3세트</span>${inp('kg', e, 1)}<span class="u">×</span>${inp('r1', e)}${inp('r2', e)}${inp('r3', e)}</div>`;
-  if (t === 'BW') return `<div class="line"><span class="lab">3세트</span>${inp('r1', e)}${inp('r2', e)}${inp('r3', e)}<span class="u">회</span></div>`;
+    <div class="line"><span class="lab">탑셋</span>${inp('tkg', e, 1)}<span class="u">×</span>${rep('treps', e, id, t)}<span class="u">6~8회</span></div>
+    <div class="line"><span class="lab">백오프</span>${inp('bkg', e, 1)}<span class="u">×</span>${rep('b1', e, id, t)}${rep('b2', e, id, t)}</div>`;
+  if (t === 'BO') return `<div class="line"><span class="lab">3세트</span>${inp('kg', e, 1)}<span class="u">×</span>${rep('r1', e, id, t)}${rep('r2', e, id, t)}${rep('r3', e, id, t)}</div>`;
+  if (t === 'BW') return `<div class="line"><span class="lab">3세트</span>${rep('r1', e, id, t)}${rep('r2', e, id, t)}${rep('r3', e, id, t)}<span class="u">회</span></div>`;
   return `<div class="line"><span class="lab">시간</span><input class="kg" data-f="min" inputmode="decimal" autocomplete="off" value="${esc(e.min ?? '')}" placeholder="분"><span class="u">분</span></div>`;
 }
 function renderDay() {
@@ -399,7 +472,7 @@ function renderDay() {
       </div>
       <div class="summary"></div>
       <div class="body">
-        ${fieldsHTML(t, e)}
+        ${fieldsHTML(t, e, id)}
         <div class="calc"></div>
         ${showMemo ? `<textarea data-f="memo" rows="1" placeholder="메모">${esc(memo)}</textarea>` : `<button class="memo-btn" data-act="memo">+ 메모</button>`}
       </div>
@@ -407,6 +480,7 @@ function renderDay() {
   }).join('') : '<div class="empty">이 날은 정해진 운동이 없어요.</div>';
   document.querySelectorAll('.card').forEach(updateCard);
   updateProgress();
+  markButtons();
 }
 function setPh(card, f, v, base) { const el = card.querySelector(`[data-f="${f}"]`); if (el) el.placeholder = v != null ? kgFmt(v) : base; }
 function updateCard(card) {
@@ -478,6 +552,8 @@ $('cards').addEventListener('input', ev => {
 $('cards').addEventListener('click', ev => {
   const card = ev.target.closest('.card'); if (!card) return;
   const id = card.dataset.id, ck = sel + id;
+  const tb = ev.target.closest('.tbtn');
+  if (tb) { startRest(card, tb.dataset.rest); return; }
   const fill = ev.target.closest('.fillbtn');
   if (fill) {
     const el = card.querySelector(`[data-f="${fill.dataset.fill}"]`);
@@ -541,6 +617,131 @@ function toast(msg, err) {
   const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.className = 'toast', 2500);
 }
+
+/* ---------- 휴식 타이머 ----------
+   세트 아래 타이머 버튼 → 화면 아래에 큰 카운트다운.
+   끝나면 소리·진동으로 알리고, 다음 세트(또는 다음 운동)로 화면을 옮겨 줘요.
+   끝나는 시각을 저장해 두므로 화면이 꺼졌다 켜져도 시간이 맞아요. */
+const T_KEY = 'wklog-timer';
+let timer = null, tickId = null, wakeLock = null, audioCtx = null;
+
+function nextAfter(id, f) {
+  const plan = planFor(sel), i = plan.list.findIndex(x => x[0] === id);
+  const [, name, t] = plan.list[i], sets = SETS[t], si = sets.indexOf(f);
+  if (si < sets.length - 1) return { id, f: sets[si + 1], text: `다음: ${name} ${SET_NAME[sets[si + 1]]}` };
+  for (let k = i + 1; k < plan.list.length; k++) {
+    const [nid, nname, nt] = plan.list[k];
+    if (!(getE(sel, nid) || {}).done) return { id: nid, f: SETS[nt][0] || null, text: `다음 운동: ${nname}` };
+  }
+  return { id: null, f: null, text: '오늘 마지막 세트예요. 완료 체크를 눌러 주세요' };
+}
+function startRest(card, f) {
+  const id = card.dataset.id, t = card.dataset.t;
+  const name = planFor(sel).list.find(x => x[0] === id)[1];
+  const secs = restFor(id, t, f);
+  timer = { date: sel, id, f, end: Date.now() + secs * 1000, total: secs, label: `${name} ${SET_NAME[f]} 끝 · 휴식`, next: nextAfter(id, f), fired: false };
+  usedBtns.add(sel + id + f);
+  unlockAudio();
+  keepAwake();
+  storeTimer();
+  showTimer();
+}
+const usedBtns = new Set();
+function storeTimer() { try { timer ? localStorage.setItem(T_KEY, JSON.stringify(timer)) : localStorage.removeItem(T_KEY); } catch (e) {} }
+function showTimer() {
+  $('timer').hidden = false;
+  document.body.classList.add('timing');
+  $('tLabel').textContent = timer.label;
+  $('tNext').textContent = timer.next.text;
+  clearInterval(tickId); tickId = setInterval(tick, 250);
+  tick(); markButtons();
+}
+function tick() {
+  if (!timer) return;
+  const left = Math.ceil((timer.end - Date.now()) / 1000);
+  const done = left <= 0;
+  $('timer').classList.toggle('done', done);
+  if (done) {
+    $('tTime').textContent = '휴식 끝!';
+    $('tLabel').textContent = timer.label.replace('휴식', '휴식 끝');
+    if (!timer.fired) { timer.fired = true; storeTimer(); alarm(); releaseAwake(); markButtons(); }
+    clearInterval(tickId);
+  } else {
+    $('tTime').textContent = mmss(left);
+    $('tFill').style.width = `${Math.min(100, (left / timer.total) * 100)}%`;
+  }
+}
+function adjust(sec) {
+  if (!timer || timer.fired) return;
+  timer.end = Math.max(Date.now() + 1000, timer.end + sec * 1000);
+  timer.total = Math.max(timer.total, Math.ceil((timer.end - Date.now()) / 1000));
+  storeTimer(); tick();
+}
+function closeTimer() {
+  timer = null; storeTimer(); clearInterval(tickId); releaseAwake();
+  $('timer').hidden = true; $('timer').classList.remove('done');
+  document.body.classList.remove('timing'); markButtons();
+}
+function goNext() {
+  const n = timer && timer.next, date = timer && timer.date;
+  closeTimer();
+  if (!n || !n.id) return;
+  if (date !== sel) select(date);
+  const card = document.querySelector(`.card[data-id="${n.id}"]`); if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const target = n.f ? card.querySelector(`[data-f="${n.f}"]`) : null;
+  const el = target || card;
+  el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 2500);
+}
+function markButtons() {
+  document.querySelectorAll('.tbtn').forEach(b => {
+    const id = b.closest('.card').dataset.id, f = b.dataset.rest;
+    b.classList.toggle('used', usedBtns.has(sel + id + f));
+    b.classList.toggle('run', !!timer && !timer.fired && timer.date === sel && timer.id === id && timer.f === f);
+  });
+}
+/* 알림: 삐-삐-삐 소리 + 진동 (아이폰은 무음 모드면 소리가 안 나고, 진동은 지원하지 않아요) */
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) {}
+}
+function alarm() {
+  try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 500]); } catch (e) {}
+  try {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime;
+    [0, 0.35, 0.7].forEach((d, i) => {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = i === 2 ? 1320 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.5, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.28);
+      o.connect(g).connect(audioCtx.destination); o.start(t0 + d); o.stop(t0 + d + 0.3);
+    });
+  } catch (e) {}
+}
+/* 휴식 중에는 화면이 꺼지지 않게 */
+async function keepAwake() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+}
+function releaseAwake() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !timer) return;
+  if (!timer.fired) { keepAwake(); unlockAudio(); }
+  tick();
+});
+$('tMinus').onclick = () => adjust(-15);
+$('tPlus').onclick = () => adjust(15);
+$('tClose').onclick = closeTimer;
+$('tGo').onclick = goNext;
+/* 앱을 다시 열었을 때 진행 중이던 타이머 이어서 보여주기 */
+try {
+  const saved = JSON.parse(localStorage.getItem(T_KEY) || 'null');
+  if (saved && saved.end && !saved.fired && Date.now() - saved.end < 30 * 60 * 1000) { timer = saved; setTimeout(showTimer, 0); }
+  else localStorage.removeItem(T_KEY);
+} catch (e) {}
 
 /* 날짜가 바뀐 채로 앱을 다시 열면 오늘로 */
 let openedOn = todayKey();
