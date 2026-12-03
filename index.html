@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="운동 기록">
-<meta name="app-version" content="8">
+<meta name="app-version" content="9">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -409,15 +409,21 @@ function figSVG(id) {
    기록(days), 내 계획(plan), 직접 만든 운동(custom), 시작일(start), 지정한 디로드 주(deloads),
    확인한 안내(acks)를 한 묶음으로 이 폰에 저장해요. 백업 파일도 이 묶음 그대로예요. */
 const KEY = 'wklog-v1', UI_KEY = 'wklog-ui';
+function isObj(o) { return !!o && typeof o === 'object' && !Array.isArray(o); }
 let data = load();
 function load() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(KEY);
+    raw = localStorage.getItem(KEY);
     if (raw) { const d = JSON.parse(raw); if (valid(d)) return d; }
-  } catch (e) { setTimeout(() => toast('저장된 기록을 읽지 못했어요', true), 300); }
+  } catch (e) { /* 아래에서 원본을 따로 보관해요 */ }
+  if (raw) {
+    // 읽지 못한 기록도 지우지 않고 다른 이름으로 남겨 둬요 (새 기록이 덮어쓰지 않게).
+    try { localStorage.setItem(KEY + '-rescue-' + Date.now(), raw); } catch (e) {}
+    setTimeout(() => toast('저장된 기록을 읽지 못해 따로 보관해 뒀어요', true), 300);
+  }
   return { v: 1, days: {} };
 }
-const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
 function valid(d) {
   if (!isObj(d) || d.v !== 1 || !isObj(d.days)) return false;
   for (const k in d.days) {

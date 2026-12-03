@@ -1,6 +1,6 @@
 // 오프라인 캐시 — 인터넷이 되면 항상 새 파일을 받고, 안 되면 저장해 둔 파일을 보여줘요.
 // 브라우저가 기억해 둔 파일(약 10분)도 쓰지 않고 매번 서버에 새 버전이 있는지 확인해요.
-const CACHE = 'wklog-cache-v6';
+const CACHE = 'wklog-cache-v7';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
